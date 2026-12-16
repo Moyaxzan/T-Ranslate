@@ -6,8 +6,8 @@ struct Shortcut: Codable, Equatable {
     var keyCode: UInt32
     var modifiers: UInt // NSEvent.ModifierFlags
 
-    static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_T),
-                                   modifiers: NSEvent.ModifierFlags([.control, .option]).rawValue)
+    static let standard = Shortcut(keyCode: UInt32(kVK_Space),
+                                   modifiers: NSEvent.ModifierFlags([.control, .command]).rawValue)
 
     var flags: NSEvent.ModifierFlags { .init(rawValue: modifiers) }
 

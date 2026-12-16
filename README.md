@@ -13,7 +13,8 @@ Tout se passe sur le Mac : aucune capture n'est envoyée en ligne. macOS 15 ou p
 
 ## Utilisation
 
-- **⌃⌥T** (modifiable dans les réglages) puis tracer une zone. **Échap** annule.
+- Raccourci par défaut : **Control + Command + Espace** (⌃⌘Espace), puis tracer une zone. **Échap** annule.
+  Il remplace celui des emojis de macOS, qui restent accessibles avec 🌐 + E. Il se change dans **Réglages…**.
 - Vérifier les langues (la source est détectée automatiquement), puis **Traduire** (↩). Si une langue source
   fixe est choisie dans les réglages, la traduction part directement.
 - **Save** (⌘S) enregistre, **Copier** (⌘C) copie, **Original** compare, le globe change les langues, **Échap** ferme sans rien garder.
