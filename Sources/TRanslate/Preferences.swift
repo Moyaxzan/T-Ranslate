@@ -11,6 +11,8 @@ final class Preferences: ObservableObject {
     @Published var target: String { didSet { d.set(target, forKey: "target") } }
     @Published var folder: URL { didSet { d.set(folder.path, forKey: "folder") } }
     @Published var shortcut: Shortcut { didSet { d.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut") } }
+    /// Taille minimale du texte traduit, en points. 0 = aucune.
+    @Published var minimumFontSize: Int { didSet { d.set(minimumFontSize, forKey: "minimumFontSize") } }
     @Published private(set) var languages: [Locale.Language] = []
 
     private init() {
@@ -18,6 +20,7 @@ final class Preferences: ObservableObject {
         target = d.string(forKey: "target") ?? "fr"
         folder = d.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? URL.picturesDirectory.appending(path: "T-ranslate", directoryHint: .isDirectory)
+        minimumFontSize = d.object(forKey: "minimumFontSize") as? Int ?? 11
         shortcut = d.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
     }
 

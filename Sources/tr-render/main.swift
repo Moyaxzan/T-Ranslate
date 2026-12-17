@@ -1,4 +1,4 @@
-// Outil de dev. Usage : tr-render entrée.png sortie.png [source|auto] [cible] [traductions.json]
+// Outil de dev. Usage : tr-render entrée.png sortie.png [source|auto] [cible] [traductions.json] [taille min en px] [définition]
 //         tr-render --update /chemin/T-ranslate.app   (teste la mise à jour de cette app)
 // Le JSON ({"texte source": "traduction"}) remplace le traducteur, pour tester le rendu seul.
 import AppKit
@@ -40,7 +40,10 @@ func run() async throws {
         texts = try await session.translations(from: blocks.map { .init(sourceText: $0.text) }).map(\.targetText)
     }
     for (b, t) in zip(blocks, texts) { print("[\(b.lines.count)] \(b.text)  =>  \(t)") }
-    let image = ImageRenderer.render(src, translations: zip(blocks, texts).map { ($0, $1) })!
+    let image = ImageRenderer.render(
+        src, translations: zip(blocks, texts).map { ($0, $1) },
+        minimumFontSize: args.count > 6 ? CGFloat(Double(args[6]) ?? 0) : 0,
+        resolution: args.count > 7 ? Int(args[7]) ?? 1 : 1)!
     try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
         .write(to: URL(fileURLWithPath: args[2]))
 }

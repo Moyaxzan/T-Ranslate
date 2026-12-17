@@ -22,6 +22,14 @@ struct SettingsView: View {
                 Text("Une traduction a besoin des deux langues. Pour en télécharger une seule : Gérer…, puis « Langues de traduction » en bas de la page.")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            Section("Lisibilité") {
+                Picker("Taille minimale du texte", selection: $prefs.minimumFontSize) {
+                    Text("Aucune").tag(0)
+                    ForEach([9, 10, 11, 12, 13, 14, 16, 18], id: \.self) { Text("\($0) pt").tag($0) }
+                }
+                Text("Appliquée quand il y a la place, pour ne pas recouvrir le reste de l'image. Sinon, zoomez dans le résultat.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Section("Capture") {
                 LabeledContent("Raccourci") {
                     Button(recorder.recording ? "Tapez le raccourci… (Échap pour annuler)" : prefs.shortcut.label) { recorder.toggle() }
@@ -42,7 +50,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 530)
+        .frame(width: 460, height: 660)
     }
 
     private var languages: some View {

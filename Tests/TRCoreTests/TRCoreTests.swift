@@ -33,3 +33,25 @@ private func line(_ t: String, x: CGFloat = 10, y: CGFloat, cw: CGFloat = 8, h: 
     #expect(Version("1.0")! == Version("1.0.0")!)
     #expect(Version("beta") == nil)
 }
+
+private func style(size: CGFloat, width: CGFloat, top: CGFloat, bottom: CGFloat) -> ImageRenderer.Style {
+    .init(ink: RGB(0, 0, 0), fontSize: size, font: { .systemFont(ofSize: $0) }, align: .left,
+          area: CGRect(x: 0, y: 100, width: width, height: size * 1.2), baseline: 100 + size, pitch: nil, top: top, bottom: bottom)
+}
+private let black = CGColor(gray: 0, alpha: 1)
+
+@Test func minimumFontSizeIsReachedWhenThereIsRoom() {
+    let l = ImageRenderer.layout("Petit texte", style: style(size: 8, width: 400, top: 60, bottom: 160), minimum: 14, avoiding: [], color: black)
+    #expect(l.fontSize == 14)
+}
+
+@Test func minimumFontSizeNeverCoversNeighbours() {
+    let other = CGRect(x: 0, y: 111, width: 400, height: 10)
+    let l = ImageRenderer.layout("Petit texte", style: style(size: 8, width: 400, top: 60, bottom: 160), minimum: 20, avoiding: [other], color: black)
+    #expect(!l.rect.intersects(other))
+}
+
+@Test func wrapsInsteadOfShrinking() {
+    let l = ImageRenderer.layout("Enregistrer les modifications", style: style(size: 15, width: 120, top: 80, bottom: 140), minimum: 0, avoiding: [], color: black)
+    #expect(l.lines.count == 2 && l.fontSize > 12)
+}

@@ -18,6 +18,8 @@ Tout se passe sur le Mac : aucune capture n'est envoyée en ligne. macOS 15 ou p
 - Vérifier les langues (la source est détectée automatiquement), puis **Traduire** (↩). Si une langue source
   fixe est choisie dans les réglages, la traduction part directement.
 - **Save** (⌘S) enregistre, **Copier** (⌘C) copie, **Original** compare, le globe change les langues, **Échap** ferme sans rien garder.
+- **Zoom** : pincer sur l'image, ⌘ + molette, ⌘+ / ⌘− ou double-clic. ⌘0 revient à 100 %. Glisser déplace l'image zoomée.
+- La **taille minimale du texte** (11 pt par défaut) se règle dans **Réglages…**. Elle s'applique quand il y a la place.
 - **Update** installe la dernière version.
 
 ## Développement

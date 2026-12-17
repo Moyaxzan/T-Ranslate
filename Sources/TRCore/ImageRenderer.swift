@@ -4,15 +4,44 @@ import CoreText
 /// Efface le texte d'origine et réécrit la traduction au même endroit, avec une taille,
 /// une graisse et une couleur estimées à partir des pixels.
 public enum ImageRenderer {
-    public static func render(_ image: CGImage, translations: [(block: TextBlock, text: String)]) -> CGImage? {
+    /// - minimumFontSize: taille visée au minimum, en pixels de `image`. Respectée tant que la place le permet :
+    ///   le texte ne recouvre jamais ce qui l'entoure.
+    /// - resolution: facteur de définition du résultat, pour que le texte reste net quand on zoome.
+    public static func render(_ image: CGImage, translations: [(block: TextBlock, text: String)],
+                              minimumFontSize: CGFloat = 0, resolution: Int = 1) -> CGImage? {
         guard let bitmap = Bitmap(image) else { return nil }
         // Toutes les mesures se font sur l'image intacte, avant d'effacer quoi que ce soit.
-        let jobs = translations
-            .filter { normalized($0.block.text) != normalized($0.text) && !$0.text.isEmpty }
-            .map { (style: Style.measure($0.block, in: bitmap), item: $0) }
+        let jobs = translations.enumerated()
+            .filter { normalized($0.element.block.text) != normalized($0.element.text) && !$0.element.text.isEmpty }
+            .map { (index: $0.offset, style: Style.measure($0.element.block, in: bitmap), item: $0.element) }
         for job in jobs { for line in job.item.block.lines { erase(line.box, in: bitmap) } }
-        for job in jobs { draw(job.item.text, style: job.style, in: bitmap) }
-        return bitmap.context.makeImage()
+
+        // Place prise par chaque bloc : celle d'origine, puis celle de la traduction une fois posée.
+        var occupied = translations.map { t in t.block.lines.map { $0.box.insetBy(dx: 0, dy: $0.box.height * 0.15) } }
+        let placed = jobs.map { job in
+            let others = occupied.enumerated().filter { $0.offset != job.index }.flatMap(\.element)
+            let l = layout(job.item.text, style: job.style, minimum: minimumFontSize, avoiding: others,
+                           color: bitmap.cgColor(job.style.ink))
+            occupied[job.index] = [l.rect]
+            return l
+        }
+
+        let k = max(1, resolution)
+        var context = bitmap.context
+        if k > 1 {
+            guard let erased = context.makeImage(),
+                  let big = CGContext(data: nil, width: bitmap.width * k, height: bitmap.height * k, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: context.colorSpace!, bitmapInfo: context.bitmapInfo.rawValue) else { return nil }
+            big.interpolationQuality = .none // chaque pixel d'origine reste intact
+            big.scaleBy(x: CGFloat(k), y: CGFloat(k))
+            big.draw(erased, in: CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height))
+            context = big
+        }
+        for l in placed { for line in l.lines {
+            context.textPosition = CGPoint(x: line.x, y: CGFloat(bitmap.height) - line.baseline)
+            CTLineDraw(line.line, context)
+        } }
+        return context.makeImage()
     }
 
     private static func normalized(_ s: String) -> String {
@@ -31,6 +60,8 @@ public enum ImageRenderer {
         var area: CGRect      // zone où le texte traduit peut s'étendre
         var baseline: CGFloat // ligne de base de la première ligne
         var pitch: CGFloat?   // interligne d'origine, si plusieurs lignes
+        var top: CGFloat      // limites verticales à ne pas dépasser
+        var bottom: CGFloat
 
         static func measure(_ block: TextBlock, in b: Bitmap) -> Style {
             let h = block.lineHeight
@@ -99,15 +130,18 @@ public enum ImageRenderer {
             // Un paragraphe garde sa largeur, à peu de chose près.
             case .left: area.size.width += multi ? min(growRight, h) : growRight
             }
-            if multi {
-                let below = freeRun(from: pr.y1, to: b.height, step: 1) { y in
-                    (pr.x0..<pr.x1).allSatisfy { step($0, y, $0, max(y - 2, pr.y1 - 1)) } }
-                area.size.height += min(max(0, CGFloat(below) - h * 0.5), h * 3)
-            }
+            // Hauteur libre au-dessus et en dessous, sur toute la largeur que le texte peut occuper.
+            let cols = PixelRect(area, in: b)
+            func rowClear(_ y: Int, _ from: Int) -> Bool { (cols.x0..<cols.x1).allSatisfy { step($0, y, $0, from) } }
+            let below = freeRun(from: pr.y1, to: b.height, step: 1) { rowClear($0, max($0 - 2, pr.y1 - 1)) }
+            let above = freeRun(from: pr.y0 - 1, to: -1, step: -1) { rowClear($0, min($0 + 2, pr.y0)) }
+            let growDown = min(max(0, CGFloat(below) - h * 0.25), h * 3)
+            let growUp = multi ? 0 : min(max(0, CGFloat(above) - h * 0.25), h * 3)
             let pitch = multi
                 ? (block.lines.last!.box.midY - first.box.midY) / CGFloat(block.lines.count - 1) : nil
             return Style(ink: ink, fontSize: match.size, font: match.make, align: align,
-                         area: area, baseline: CGFloat(rect.y0) + match.baseline, pitch: pitch)
+                         area: area, baseline: CGFloat(rect.y0) + match.baseline, pitch: pitch,
+                         top: box.minY - growUp, bottom: box.maxY + growDown)
         }
     }
 
@@ -168,39 +202,69 @@ public enum ImageRenderer {
         return lines
     }
 
-    private static func draw(_ text: String, style: Style, in b: Bitmap) {
-        let color = b.cgColor(style.ink)
-        let width = style.area.width + 2
-        var scale: CGFloat = 1
-        var f = style.font(style.fontSize)
-        var lines: [CTLine] = []
-        // On réduit la police jusqu'à ce que la traduction tienne dans la zone.
-        while true {
-            f = style.font(style.fontSize * scale)
-            lines = wrap(text, font: f, color: color, width: width)
-            let allowed: Int
-            if let pitch = style.pitch {
-                allowed = max(1, Int((style.area.maxY - style.baseline) / (pitch * scale) + 1.1))
-            } else { allowed = 1 }
-            if lines.count <= allowed || scale <= 0.4 { break }
-            scale -= 0.04
-        }
-        let pitch = (style.pitch ?? style.fontSize * 1.25) * scale
-        let rtl = NSLocale.characterDirection(
-            forLanguage: CFStringTokenizerCopyBestStringLanguage(text as CFString, CFRange(location: 0, length: min(text.utf16.count, 200))) as String? ?? "en") == .rightToLeft
+    struct Layout {
+        var lines: [(line: CTLine, x: CGFloat, baseline: CGFloat)]
+        var rect: CGRect
+        var fontSize: CGFloat
+    }
 
-        for (i, line) in lines.enumerated() {
-            let w = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
-            let x = switch style.align {
-            case .center: style.area.midX - w / 2
-            case .right: style.area.maxX - w
-            case .left: rtl ? style.area.maxX - w : style.area.minX
+    /// Cherche la plus grande taille qui tient dans la zone, sans toucher aux autres textes.
+    static func layout(_ text: String, style: Style, minimum: CGFloat, avoiding others: [CGRect], color: CGColor) -> Layout {
+        let width = style.area.width + 2
+        let language = CFStringTokenizerCopyBestStringLanguage(text as CFString, CFRange(location: 0, length: min(text.utf16.count, 200)))
+        let rtl = NSLocale.characterDirection(forLanguage: language as String? ?? "en") == .rightToLeft
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+
+        func place(_ scale: CGFloat, tight: Bool) -> (layout: Layout, fits: Bool) {
+            let f = style.font(style.fontSize * scale)
+            let lines = wrap(text, font: f, color: color, width: width)
+            let compact = f.pointSize * 1.2
+            let pitch = style.pitch.map { tight ? min($0 * scale, compact) : $0 * scale } ?? compact
+            // Texte réduit ou agrandi : on le garde centré verticalement sur la première ligne d'origine.
+            var y = style.baseline - (1 - scale) * style.font(style.fontSize).capHeight / 2
+            if style.pitch == nil { y -= CGFloat(lines.count - 1) * pitch / 2 }
+            let up = f.ascender * 0.85
+            let height = up + CGFloat(lines.count - 1) * pitch - f.descender
+            let untouched = lines.count == 1 && scale <= 1
+            if !untouched, style.pitch == nil { y = max(min(y, style.bottom - height + up), style.top + up) }
+
+            var widest: CGFloat = 0
+            let out = lines.enumerated().map { i, line in
+                let w = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
+                widest = max(widest, w)
+                let x = switch style.align {
+                case .center: style.area.midX - w / 2
+                case .right: style.area.maxX - w
+                case .left: rtl ? style.area.maxX - w : style.area.minX
+                }
+                return (line: line, x: x, baseline: y + CGFloat(i) * pitch)
             }
-            // Texte réduit : on le garde centré verticalement sur la première ligne d'origine.
-            let shift = (1 - scale) * style.font(style.fontSize).capHeight / 2
-            let baseline = style.baseline - shift + CGFloat(i) * pitch
-            b.context.textPosition = CGPoint(x: x, y: CGFloat(b.height) - baseline)
-            CTLineDraw(line, b.context)
+            let left = out.map(\.x).min() ?? style.area.minX
+            let rect = CGRect(x: left, y: y - up, width: widest, height: height)
+            let tolerance = f.pointSize * 0.15
+            var fits = untouched || (rect.minY >= style.top - tolerance && rect.maxY <= style.bottom + tolerance)
+            if fits { fits = !others.contains { $0.intersects(rect) } }
+            // Ne jamais couper un mot en deux.
+            if fits, lines.count > 1, words.count > 1 {
+                fits = words.allSatisfy { ($0 as NSString).size(withAttributes: [.font: f]).width <= width }
+            }
+            return (Layout(lines: out, rect: rect, fontSize: f.pointSize), fits)
         }
+
+        let wanted = minimum / style.fontSize
+        let start = min(max(1, wanted), 3)
+        func scales(to floor: CGFloat) -> [CGFloat] { Array(stride(from: start, through: min(floor, start), by: -0.04)) }
+        let comfortable = max(0.8, min(wanted, start))
+        // 1. Même disposition que l'original, un peu réduite au besoin.
+        for s in scales(to: comfortable) {
+            let p = place(s, tight: false)
+            if p.fits, style.pitch != nil || p.layout.lines.count == 1 { return p.layout }
+        }
+        // 2. Retour à la ligne et interligne resserré, avant de réduire davantage.
+        for s in scales(to: 0.4) {
+            let p = place(s, tight: true)
+            if p.fits { return p.layout }
+        }
+        return place(0.4, tight: true).layout
     }
 }

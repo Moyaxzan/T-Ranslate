@@ -81,7 +81,7 @@ final class ScreenSelection {
 }
 
 /// Panneau sans bordure capable de recevoir le clavier sans activer l'app.
-final class KeyPanel: NSPanel {
+class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
